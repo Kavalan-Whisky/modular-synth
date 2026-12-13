@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>模組合成器工作站 Modular Synth</title>
+<meta name="description" content="瀏覽器 WebAudio 合成器：雙振盪器、濾波器、ADSR、LFO 路由、琶音器與預設音色。">
+<style>
+:root{--bg:#0b0e17;--panel:#141a2b;--panel2:#1a2238;--line:#2a3554;--text:#eef1ff;--muted:#9aa6c7;--accent:#ffb340;--accent2:#4dd8ff;--good:#3ddc97;--bad:#ff5d73;--radius:16px}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:radial-gradient(900px 500px at 80% -10%,#26335f 0,transparent 60%),radial-gradient(700px 400px at 0 0,#3a2340 0,transparent 55%),var(--bg);color:var(--text);min-height:100vh}
+header{padding:22px 16px 8px;max-width:1080px;margin:auto}
+h1{margin:0;font-size:clamp(26px,6vw,42px);letter-spacing:.02em}h1 .en{color:var(--accent)}
+.sub{color:var(--muted);margin:8px 0 0;line-height:1.6}
+main{max-width:1080px;margin:auto;padding:12px 16px 28px;display:grid;gap:14px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card h2{margin:0 0 12px;font-size:17px}.card h2 small{color:var(--muted);font-weight:400}
+.grid{display:grid;gap:14px}@media(min-width:820px){.grid{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr 1fr 1fr}}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input[type=range]{font:inherit}
+button{background:#232e4d;color:var(--text);border:1px solid var(--line);border-radius:999px;padding:9px 15px;cursor:pointer;min-height:42px}
+button:active{transform:scale(.97)}button.on{background:var(--accent);color:#1a1200;border-color:var(--accent);font-weight:700}
+button.primary{background:var(--accent2);color:#04222e;border-color:var(--accent2);font-weight:700}
+select{background:#0f1526;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px;min-height:42px}
+label.ctl{display:block;margin:12px 0}label.ctl .lab{display:flex;justify-content:space-between;color:var(--muted);font-size:14px;margin-bottom:6px}
+label.ctl .val{color:var(--accent2);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:0}
+canvas#scope{width:100%;height:130px;display:block;background:#070b14;border:1px solid var(--line);border-radius:12px}
+.readout{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-top:10px}.readout b{color:var(--text);font-variant-numeric:tabular-nums}
+.keys{display:flex;position:relative;user-select:none;-webkit-user-select:none;touch-action:none;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.wkey{flex:1;height:170px;background:linear-gradient(180deg,#f4f6ff,#cfd7ee);color:#334;border-right:1px solid #9aa6c7;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;font-size:12px;cursor:pointer}
+.wkey:last-child{border-right:0}.wkey.active{background:linear-gradient(180deg,#ffd98a,var(--accent))}
+.bkey{position:absolute;top:0;width:4.6%;height:105px;background:linear-gradient(180deg,#2a2f42,#05070d);color:#aab;border-radius:0 0 7px 7px;transform:translateX(-50%);z-index:2;display:flex;align-items:flex-end;justify-content:center;padding-bottom:7px;font-size:10px;cursor:pointer}
+.bkey.active{background:linear-gradient(180deg,var(--accent2),#147a99);color:#fff}
+@media(max-width:560px){.wkey{height:140px}.bkey{height:86px}}
+.hint{color:var(--muted);font-size:13px;line-height:1.7}
+footer{max-width:1080px;margin:auto;padding:0 16px 34px;color:var(--muted);font-size:13px;line-height:1.8}
+.privacy{background:#12251d;border:1px solid #1f5c40;color:#b9f2d7;border-radius:12px;padding:12px 14px}
+kbd{background:#0f1526;border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:1px 7px;font-family:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎛️ 模組合成器工作站 <span class="en">Modular Synth</span></h1>
+  <p class="sub">雙振盪器＋副振盪器、濾波器、ADSR 包絡、LFO 路由與琶音器，全部用 WebAudio 即時合成。點琴鍵、觸控，或用電腦鍵盤演奏。</p>
+</header>
+<main>
+  <section class="card">
+    <h2>🎹 演奏 <small id="nowPlaying">尚未發聲 — 點一下琴鍵開始</small></h2>
+    <canvas id="scope" width="960" height="260" aria-label="波形與頻譜顯示"></canvas>
+    <div class="readout">
+      <span>顯示：<b id="scopeModeLabel">波形</b></span><span>目前音高：<b id="noteLabel">—</b></span>
+      <span>頻率：<b id="freqLabel">—</b></span><span>八度：<b id="octLabel">C4</b></span>
+    </div>
+    <div class="row" style="margin:12px 0">
+      <button id="octDown" type="button">八度 −</button><button id="octUp" type="button">八度 ＋</button>
+      <button id="scopeToggle" type="button">切換頻譜／波形</button>
+      <button id="panic" type="button">⏹ 全部停止</button>
+    </div>
+    <div class="keys" id="keys" aria-label="合成器鍵盤"></div>
+    <p class="hint">電腦鍵盤：<kbd>A</kbd><kbd>W</kbd><kbd>S</kbd><kbd>E</kbd><kbd>D</kbd><kbd>F</kbd><kbd>T</kbd><kbd>G</kbd><kbd>Y</kbd><kbd>H</kbd><kbd>U</kbd><kbd>J</kbd><kbd>K</kbd>… 對應鋼琴鍵位；<kbd>Z</kbd>/<kbd>X</kbd> 切換八度。</p>
+  </section>
+
+  <section class="card">
+    <h2>💾 預設音色 Presets</h2>
+    <div class="row" id="presets"></div>
+    <label class="ctl"><span class="lab"><span>主音量 Master Volume</span><span class="val" id="masterVal">70%</span></span>
+      <input type="range" id="master" min="0" max="100" value="70"></label>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>🌊 振盪器 Oscillators</h2>
+      <div class="row">
+        <label>OSC 1 波形 <select id="wave1">
+          <option value="sawtooth">鋸齒波 Saw</option><option value="square">方波 Square</option>
+          <option value="triangle">三角波 Triangle</option><option value="sine">正弦波 Sine</option></select></label>
+        <label>OSC 2 波形 <select id="wave2">
+          <option value="sawtooth">鋸齒波 Saw</option><option value="square">方波 Square</option>
+          <option value="triangle">三角波 Triangle</option><option value="sine">正弦波 Sine</option></select></label>
+      </div>
+      <label class="ctl"><span class="lab"><span>OSC 2 失諧 Detune</span><span class="val" id="detuneVal">+7 cents</span></span>
+        <input type="range" id="detune" min="-100" max="100" value="7"></label>
+      <label class="ctl"><span class="lab"><span>OSC 2 音量</span><span class="val" id="osc2Val">50%</span></span>
+        <input type="range" id="osc2Level" min="0" max="100" value="50"></label>
+      <label class="ctl"><span class="lab"><span>副振盪器 Sub（低八度正弦）</span><span class="val" id="subVal">30%</span></span>
+        <input type="range" id="subLevel" min="0" max="100" value="30"></label>
+    </section>
+
+    <section class="card">
+      <h2>🎚️ 濾波器 Filter</h2>
+      <div class="row"><label>類型 <select id="filterType">
+        <option value="lowpass">低通 Low-pass</option><option value="highpass">高通 High-pass</option>
+        <option value="bandpass">帶通 Band-pass</option><option value="notch">陷波 Notch</option></select></label></div>
+      <label class="ctl"><span class="lab"><span>截止頻率 Cutoff</span><span class="val" id="cutoffVal">—</span></span>
+        <input type="range" id="cutoff" min="0" max="1000" value="760"></label>
+      <label class="ctl"><span class="lab"><span>共振 Resonance (Q)</span><span class="val" id="resVal">2.0</span></span>
+        <input type="range" id="resonance" min="0" max="200" value="20"></label>
+    </section>
+
+    <section class="card">
+      <h2>📈 包絡 ADSR Envelope</h2>
+      <label class="ctl"><span class="lab"><span>Attack 起音</span><span class="val" id="attackVal"></span></span>
+        <input type="range" id="attack" min="0" max="100" value="5"></label>
+      <label class="ctl"><span class="lab"><span>Decay 衰減</span><span class="val" id="decayVal"></span></span>
+        <input type="range" id="decay" min="0" max="100" value="35"></label>
+      <label class="ctl"><span class="lab"><span>Sustain 持續電平</span><span class="val" id="sustainVal"></span></span>
+        <input type="range" id="sustain" min="0" max="100" value="60"></label>
+      <label class="ctl"><span class="lab"><span>Release 釋放</span><span class="val" id="releaseVal"></span></span>
+        <input type="range" id="release" min="0" max="100" value="30"></label>
+      <canvas id="envCanvas" width="480" height="110" style="width:100%;height:64px;background:#070b14;border:1px solid var(--line);border-radius:10px" aria-label="ADSR 包絡曲線"></canvas>
+    </section>
+
+    <section class="card">
+      <h2>🌀 LFO 路由</h2>
+      <div class="row"><label>調變目標 <select id="lfoTarget">
+        <option value="filter">濾波器截止</option><option value="pitch">音高 Pitch</option>
+        <option value="amp">音量 Amp（顫音）</option><option value="none">關閉</option></select></label>
+      <label>LFO 波形 <select id="lfoWave">
+        <option value="sine">正弦</option><option value="triangle">三角</option>
+        <option value="square">方波</option><option value="sawtooth">鋸齒</option></select></label></div>
+      <label class="ctl"><span class="lab"><span>LFO 速率 Rate</span><span class="val" id="lfoRateVal"></span></span>
+        <input type="range" id="lfoRate" min="1" max="200" value="50"></label>
+      <label class="ctl"><span class="lab"><span>LFO 深度 Depth</span><span class="val" id="lfoDepthVal"></span></span>
+        <input type="range" id="lfoDepth" min="0" max="100" value="30"></label>
+      <h2 style="margin-top:18px">🎼 琶音器 Arpeggiator</h2>
+      <div class="row">
+        <button id="arpToggle" type="button">琶音：關</button>
+        <label>模式 <select id="arpPattern">
+          <option value="up">上行 Up</option><option value="down">下行 Down</option>
+          <option value="up-down">上下 Up-Down</option><option value="down-up">下上 Down-Up</option>
+          <option value="random">隨機 Random</option></select></label>
+        <label>八度 <select id="arpOctaves"><option>1</option><option selected>2</option><option>3</option></select></label>
+      </div>
+      <label class="ctl"><span class="lab"><span>速度 Tempo</span><span class="val" id="arpTempoVal">120 BPM</span></span>
+        <input type="range" id="arpTempo" min="40" max="240" value="120"></label>
+      <p class="hint">開啟琶音後按住一個琴鍵，會以大三和弦音（根音、3 度、5 度）跨八度依模式演奏。</p>
+    </section>
+  </div>
+</main>
+<footer>
+  <p class="privacy">🔒 隱私：本頁不使用麥克風、不錄音、不上傳任何資料；所有聲音皆在你的瀏覽器本機即時合成。</p>
+  <p>免責聲明：本工具僅供音樂創作與教育娛樂用途。請留意音量，避免長時間高音量聆聽造成聽力損傷。音高與參數為近似值，不保證與專業硬體合成器完全一致。</p>
+</footer>
+<script>
+(function(){
+'use strict';
+var NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function clamp(v,a,b){return Math.min(b,Math.max(a,v));}
+function midiToFreq(midi,a4){a4=a4||440;return a4*Math.pow(2,(midi-69)/12);}
+function freqToMidi(freq,a4){a4=a4||440;return 69+12*Math.log2(freq/a4);}
+function noteName(midi){return NOTE_NAMES[((midi%12)+12)%12]+(Math.floor(midi/12)-1);}
+/* cutoff slider 0..1 <-> log frequency 40..18000 Hz */
+function cutoffToFreq(t){t=clamp(t,0,1);return 40*Math.pow(18000/40,t);}
+function freqToCutoff(f){return clamp(Math.log(clamp(f,40,18000)/40)/Math.log(18000/40),0,1);}
+/* ADSR slider 0..1 -> seconds (exponential-ish) */
+function timeFromSlider(t){t=clamp(t,0,1);return 0.001+Math.pow(t,2)*2.999;}
+function sliderFromTime(s){return clamp(Math.sqrt(clamp((s-0.001)/2.999,0,1)),0,1);}
+function envelopeParams(p){
+  return {attack:clamp(p.attack,0.001,3),decay:clamp(p.decay,0.001,3),
+    sustain:clamp(p.sustain,0,1),release:clamp(p.release,0.001,3),peak:1};
+}
+/* ADSR value at time t; gateOff = when key released (Infinity if held) */
+function envValueAt(t,env,gateOff){
+  var e=envelopeParams(env);gateOff=(gateOff==null?Infinity:gateOff);
+  if(t<0)return 0;
+  if(t>=gateOff){var start=envValueAt(gateOff,e,Infinity);
+    var r=(t-gateOff)/e.release;return r>=1?0:start*(1-r);}
+  if(t<e.attack)return t/e.attack;
+  if(t<e.attack+e.decay){var d=(t-e.attack)/e.decay;return 1-(1-e.sustain)*d;}
+  return e.sustain;
+}
+function lfoGainFor(target,depth,cutoffFreq){
+  depth=clamp(depth,0,1);
+  if(target==='filter')return depth*(cutoffFreq||1000)*0.9;   /* Hz swing */
+  if(target==='pitch')return depth*100;                        /* cents swing */
+  if(target==='amp')return depth*0.5;                          /* gain swing */
+  return 0;
+}
+var CHORD=[0,4,7]; /* major triad */
+function arpNotes(baseMidi,octaves){
+  octaves=clamp(Math.round(octaves||1),1,4);var out=[];
+  for(var o=0;o<octaves;o++)for(var i=0;i<CHORD.length;i++)out.push(baseMidi+o*12+CHORD[i]);
+  out.push(baseMidi+octaves*12);return out;
+}
+function generateArp(baseMidi,pattern,octaves,rng){
+  var up=arpNotes(baseMidi,octaves),down=up.slice().reverse();
+  if(pattern==='up')return up;
+  if(pattern==='down')return down;
+  if(pattern==='up-down')return up.concat(down.slice(1,-1));
+  if(pattern==='down-up')return down.concat(up.slice(1,-1));
+  if(pattern==='random'){var r=rng||Math.random,out=up.slice();
+    for(var i=out.length-1;i>0;i--){var j=Math.floor(r()*(i+1));var t=out[i];out[i]=out[j];out[j]=t;}
+    return out;}
+  return up;
+}
+function arpStepSeconds(bpm){return 60/clamp(bpm,20,300)/2;} /* eighth notes */
+
+var PRESETS={
+  '貝斯 Bass':{wave1:'sawtooth',wave2:'square',detune:0,osc2Level:.35,subLevel:.7,filterType:'lowpass',cutoff:420,resonance:6,attack:.005,decay:.18,sustain:.55,release:.12,lfoTarget:'none',lfoWave:'sine',lfoRate:2,lfoDepth:0,arpPattern:'up',arpTempo:120,arpOctaves:1},
+  '主奏 Lead':{wave1:'sawtooth',wave2:'sawtooth',detune:9,osc2Level:.6,subLevel:.1,filterType:'lowpass',cutoff:5200,resonance:3,attack:.01,decay:.25,sustain:.75,release:.3,lfoTarget:'pitch',lfoWave:'sine',lfoRate:5.5,lfoDepth:.18,arpPattern:'up',arpTempo:132,arpOctaves:2},
+  '鋪底 Pad':{wave1:'triangle',wave2:'sawtooth',detune:14,osc2Level:.5,subLevel:.25,filterType:'lowpass',cutoff:1800,resonance:1.2,attack:.9,decay:.8,sustain:.8,release:1.6,lfoTarget:'filter',lfoWave:'sine',lfoRate:.4,lfoDepth:.45,arpPattern:'up-down',arpTempo:80,arpOctaves:2},
+  '撥弦 Pluck':{wave1:'square',wave2:'triangle',detune:4,osc2Level:.4,subLevel:.15,filterType:'lowpass',cutoff:3600,resonance:5,attack:.002,decay:.32,sustain:.05,release:.25,lfoTarget:'none',lfoWave:'sine',lfoRate:2,lfoDepth:0,arpPattern:'up',arpTempo:140,arpOctaves:2},
+  '銅管 Brass':{wave1:'sawtooth',wave2:'sawtooth',detune:6,osc2Level:.7,subLevel:.2,filterType:'lowpass',cutoff:2600,resonance:2,attack:.09,decay:.3,sustain:.85,release:.35,lfoTarget:'amp',lfoWave:'sine',lfoRate:4.5,lfoDepth:.12,arpPattern:'up',arpTempo:110,arpOctaves:1},
+  '電鋼琴 Keys':{wave1:'triangle',wave2:'sine',detune:0,osc2Level:.45,subLevel:.3,filterType:'lowpass',cutoff:3000,resonance:.8,attack:.004,decay:.7,sustain:.35,release:.6,lfoTarget:'amp',lfoWave:'sine',lfoRate:4,lfoDepth:.2,arpPattern:'up-down',arpTempo:100,arpOctaves:2},
+  '琶音夢境 Arp Dream':{wave1:'square',wave2:'sawtooth',detune:11,osc2Level:.5,subLevel:.2,filterType:'bandpass',cutoff:2200,resonance:7,attack:.005,decay:.22,sustain:.25,release:.4,lfoTarget:'filter',lfoWave:'triangle',lfoRate:1.8,lfoDepth:.55,arpPattern:'up-down',arpTempo:150,arpOctaves:3}
+};
+var state={preset:'主奏 Lead',wave1:'sawtooth',wave2:'sawtooth',detune:9,osc2Level:.6,subLevel:.1,
+  filterType:'lowpass',cutoff:5200,resonance:3,attack:.01,decay:.25,sustain:.75,release:.3,
+  lfoTarget:'pitch',lfoWave:'sine',lfoRate:5.5,lfoDepth:.18,
+  arpOn:false,arpPattern:'up',arpTempo:132,arpOctaves:2,master:.7,octave:4,scopeMode:'wave',lastMidi:null};
+
+var $=function(id){return document.getElementById(id);};
+var ctx=null,masterGain=null,analyser=null,voices={},arpTimer=null,arpSeq=[],arpIdx=0,arpBase=null;
+function ensureCtx(){
+  if(ctx){if(ctx.resume)ctx.resume();return ctx;}
+  var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+  ctx=new AC();masterGain=ctx.createGain();masterGain.gain.value=state.master;
+  analyser=ctx.createAnalyser();analyser.fftSize=2048;
+  masterGain.connect(analyser);if(analyser.connect)analyser.connect(ctx.destination);
+  drawScope();return ctx;
+}
+function noteOn(midi,when,dur){
+  if(!ensureCtx())return false;
+  var t=(when!=null?when:ctx.currentTime),freq=midiToFreq(midi),e=envelopeParams(state);
+  var filter=ctx.createBiquadFilter();filter.type=state.filterType;
+  filter.frequency.value=state.cutoff;if(filter.Q)filter.Q.value=state.resonance;
+  var amp=ctx.createGain();amp.gain.value=0;
+  var g=amp.gain;
+  if(g.setValueAtTime){g.setValueAtTime(0.0001,t);
+    g.exponentialRampToValueAtTime&&g.exponentialRampToValueAtTime(0.9,t+e.attack);
+    g.exponentialRampToValueAtTime&&g.exponentialRampToValueAtTime(Math.max(.0001,.9*e.sustain),t+e.attack+e.decay);}
+  else g.value=.9;
+  var oscs=[];
+  function mkOsc(type,f,det,level){var o=ctx.createOscillator();o.type=type;o.frequency.value=f;
+    if(o.detune)o.detune.value=det||0;var og=ctx.createGain();og.gain.value=level;
+    o.connect(og);og.connect(filter);o.start(t);oscs.push(o);return o;}
+  var o1=mkOsc(state.wave1,freq,0,.55);
+  var o2=mkOsc(state.wave2,freq,state.detune,.55*state.osc2Level);
+  if(state.subLevel>0)mkOsc('sine',freq/2,0,.6*state.subLevel);
+  var lfo=null;
+  if(state.lfoTarget!=='none'&&state.lfoDepth>0){
+    lfo=ctx.createOscillator();lfo.type=state.lfoWave;lfo.frequency.value=state.lfoRate;
+    var lg=ctx.createGain();lg.gain.value=lfoGainFor(state.lfoTarget,state.lfoDepth,state.cutoff);
+    lfo.connect(lg);
+    if(state.lfoTarget==='filter'&&lg.connect)lg.connect(filter.frequency);
+    else if(state.lfoTarget==='pitch'&&lg.connect){lg.connect(o1.detune);lg.connect(o2.detune);}
+    else if(state.lfoTarget==='amp'&&lg.connect)lg.connect(amp.gain);
+    lfo.start(t);oscs.push(lfo);
+  }
+  filter.connect(amp);amp.connect(masterGain);
+  var voice={oscs:oscs,amp:amp,filter:filter,midi:midi,started:t};
+  voices[midi]=voice;state.lastMidi=midi;updateReadout(midi);
+  if(dur){setTimeout(function(){if(voices[midi]===voice)noteOff(midi);},dur*1000);}
+  return true;
+}
+function noteOff(midi,when){
+  var v=voices[midi];if(!v||!ctx)return false;
+  var t=(when!=null?when:ctx.currentTime),e=envelopeParams(state),g=v.amp.gain;
+  try{if(g.cancelScheduledValues)g.cancelScheduledValues(t);
+    if(g.setValueAtTime)g.setValueAtTime(Math.max(.0001,g.value||.5),t);
+    if(g.exponentialRampToValueAtTime)g.exponentialRampToValueAtTime(.0001,t+e.release);
+    else g.value=0;}catch(err){}
+  v.oscs.forEach(function(o){try{o.stop(t+e.release+.05);}catch(err){}});
+  delete voices[midi];return true;
+}
+function allNotesOff(){Object.keys(voices).forEach(function(m){noteOff(+m);});stopArp();
+  document.querySelectorAll('.active').forEach(function(el){el.classList.remove('active');});}
+function startArp(baseMidi){
+  stopArp();arpBase=baseMidi;arpSeq=generateArp(baseMidi,state.arpPattern,state.arpOctaves);arpIdx=0;
+  var step=function(){var m=arpSeq[arpIdx%arpSeq.length];arpIdx++;
+    noteOn(m,null,arpStepSeconds(state.arpTempo)*.9);highlight(m);};
+  step();arpTimer=setInterval(step,arpStepSeconds(state.arpTempo)*1000);
+}
+function stopArp(){if(arpTimer){clearInterval(arpTimer);arpTimer=null;}arpBase=null;}
+function highlight(midi){document.querySelectorAll('[data-midi]').forEach(function(el){
+  el.classList.toggle('active',+el.dataset.midi===midi);});}
+function updateReadout(midi){
+  $('noteLabel').textContent=noteName(midi);
+  $('freqLabel').textContent=midiToFreq(midi).toFixed(1)+' Hz';
+  $('nowPlaying').textContent='正在演奏 '+noteName(midi);
+}
+/* ---- UI sync ---- */
+function fmtTime(s){return s<1?Math.round(s*1000)+' ms':s.toFixed(2)+' s';}
+function syncUI(){
+  $('wave1').value=state.wave1;$('wave2').value=state.wave2;$('filterType').value=state.filterType;
+  $('lfoTarget').value=state.lfoTarget;$('lfoWave').value=state.lfoWave;
+  $('arpPattern').value=state.arpPattern;$('arpOctaves').value=String(state.arpOctaves);
+  $('detune').value=state.detune;$('osc2Level').value=state.osc2Level*100;$('subLevel').value=state.subLevel*100;
+  $('cutoff').value=freqToCutoff(state.cutoff)*1000;$('resonance').value=state.resonance*10;
+  $('attack').value=sliderFromTime(state.attack)*100;$('decay').value=sliderFromTime(state.decay)*100;
+  $('sustain').value=state.sustain*100;$('release').value=sliderFromTime(state.release)*100;
+  $('lfoRate').value=state.lfoRate*10;$('lfoDepth').value=state.lfoDepth*100;
+  $('arpTempo').value=state.arpTempo;$('master').value=state.master*100;
+  $('detuneVal').textContent=(state.detune>=0?'+':'')+Math.round(state.detune)+' cents';
+  $('osc2Val').textContent=Math.round(state.osc2Level*100)+'%';
+  $('subVal').textContent=Math.round(state.subLevel*100)+'%';
+  $('cutoffVal').textContent=state.cutoff>=1000?(state.cutoff/1000).toFixed(2)+' kHz':Math.round(state.cutoff)+' Hz';
+  $('resVal').textContent=(+state.resonance).toFixed(1);
+  $('attackVal').textContent=fmtTime(state.attack);$('decayVal').textContent=fmtTime(state.decay);
+  $('sustainVal').textContent=Math.round(state.sustain*100)+'%';$('releaseVal').textContent=fmtTime(state.release);
+  $('lfoRateVal').textContent=(+state.lfoRate).toFixed(1)+' Hz';
+  $('lfoDepthVal').textContent=Math.round(state.lfoDepth*100)+'%';
+  $('arpTempoVal').textContent=state.arpTempo+' BPM';
+  $('masterVal').textContent=Math.round(state.master*100)+'%';
+  $('octLabel').textContent='C'+state.octave;
+  $('scopeModeLabel').textContent=state.scopeMode==='wave'?'波形':'頻譜';
+  $('arpToggle').textContent='琶音：'+(state.arpOn?'開':'關');
+  $('arpToggle').classList.toggle('on',state.arpOn);
+  document.querySelectorAll('#presets button').forEach(function(b){
+    b.classList.toggle('on',b.dataset.preset===state.preset);});
+  drawEnv();
+}
+function applyPreset(name){
+  var p=PRESETS[name];if(!p)return false;
+  Object.keys(p).forEach(function(k){state[k]=p[k];});state.preset=name;syncUI();return true;
+}
+function drawEnv(){
+  var c=$('envCanvas');if(!c||!c.getContext)return;var g;try{g=c.getContext('2d');}catch(e){return;}
+  if(!g)return;var W=c.width,H=c.height;g.clearRect(0,0,W,H);
+  g.strokeStyle='#4dd8ff';g.lineWidth=3;g.beginPath();
+  var total=state.attack+state.decay+.6+state.release;
+  for(var x=0;x<=W;x++){var t=x/W*total;
+    var v=envValueAt(t,state,state.attack+state.decay+.6);
+    var y=H-8-v*(H-20);x===0?g.moveTo(x,y):g.lineTo(x,y);}
+  g.stroke();
+}
+function drawScope(){
+  var c=$('scope');if(!c||!c.getContext)return;var g;try{g=c.getContext('2d');}catch(e){return;}
+  if(!g)return;
+  function frame(){
+    var W=c.width,H=c.height;g.fillStyle='#070b14';g.fillRect(0,0,W,H);
+    g.strokeStyle='#22304f';g.lineWidth=1;
+    for(var i=1;i<4;i++){g.beginPath();g.moveTo(0,H*i/4);g.lineTo(W,H*i/4);g.stroke();}
+    if(analyser&&state.scopeMode==='wave'&&analyser.getByteTimeDomainData){
+      var data=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(data);
+      g.strokeStyle='#ffb340';g.lineWidth=3;g.beginPath();
+      for(var x=0;x<W;x++){var v=data[Math.floor(x/W*data.length)]/255;
+        var y=v*H;x===0?g.moveTo(x,y):g.lineTo(x,y);}g.stroke();
+    }else if(analyser&&analyser.getByteFrequencyData){
+      var fd=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(fd);
+      g.fillStyle='#4dd8ff';var bars=72,bw=W/bars;
+      for(var b=0;b<bars;b++){var idx=Math.floor(Math.pow(b/bars,1.8)*fd.length*.8);
+        var h=fd[idx]/255*(H-10);g.fillRect(b*bw+1,H-h,bw-2,h);}
+    }else{g.fillStyle='#9aa6c7';g.font='28px system-ui';g.fillText('按一個琴鍵，波形會出現在這裡',30,H/2);}
+    if(window.requestAnimationFrame)requestAnimationFrame(frame);
+  }
+  frame();
+}
+/* keyboard: two octaves from C(octave) */
+var WHITE=[0,2,4,5,7,9,11],BLACK={1:1,3:2,6:4,8:5,10:6};
+function buildKeys(){
+  var wrap=$('keys');wrap.innerHTML='';var base=(state.octave+1)*12,whiteIdx=0,totalWhite=15;
+  for(var i=0;i<24;i++){var midi=base+i,semi=i%12;
+    if(WHITE.indexOf(semi)>=0){var wk=document.createElement('div');
+      wk.className='wkey';wk.dataset.midi=midi;wk.textContent=noteName(midi);
+      wrap.appendChild(wk);whiteIdx++;}
+  }
+  var last=document.createElement('div');last.className='wkey';last.dataset.midi=base+24;
+  last.textContent=noteName(base+24);wrap.appendChild(last);
+  var wCount=0;
+  for(var j=0;j<24;j++){var m2=base+j,s2=j%12;
+    if(WHITE.indexOf(s2)>=0)wCount++;
+    else{var bk=document.createElement('div');bk.className='bkey';bk.dataset.midi=m2;
+      bk.style.left=(wCount/totalWhite*100)+'%';bk.textContent=noteName(m2);
+      wrap.appendChild(bk);}}
+  wrap.querySelectorAll('[data-midi]').forEach(function(el){
+    var midi=+el.dataset.midi;
+    function down(ev){ev.preventDefault();el.classList.add('active');
+      if(state.arpOn)startArp(midi);else noteOn(midi);}
+    function up(){el.classList.remove('active');
+      if(state.arpOn){if(arpBase===midi)stopArp();}else noteOff(midi);}
+    el.addEventListener('pointerdown',down);
+    el.addEventListener('pointerup',up);el.addEventListener('pointerleave',up);
+    el.addEventListener('pointercancel',up);
+  });
+  $('octLabel').textContent='C'+state.octave;
+}
+var KEYMAP={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14,p:15,';':16};
+var heldKeys={};
+document.addEventListener('keydown',function(ev){
+  if(ev.repeat||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+  var k=ev.key.toLowerCase();
+  if(k==='z'){state.octave=clamp(state.octave-1,1,7);buildKeys();syncUI();return;}
+  if(k==='x'){state.octave=clamp(state.octave+1,1,7);buildKeys();syncUI();return;}
+  if(k in KEYMAP&&!heldKeys[k]){heldKeys[k]=true;
+    var midi=(state.octave+1)*12+KEYMAP[k];highlight(midi);
+    if(state.arpOn)startArp(midi);else noteOn(midi);}
+});
+document.addEventListener('keyup',function(ev){
+  var k=ev.key.toLowerCase();if(!(k in KEYMAP))return;heldKeys[k]=false;
+  var midi=(state.octave+1)*12+KEYMAP[k];
+  document.querySelectorAll('[data-midi="'+midi+'"]').forEach(function(el){el.classList.remove('active');});
+  if(state.arpOn){if(arpBase===midi)stopArp();}else noteOff(midi);
+});
+/* controls */
+Object.keys(PRESETS).forEach(function(name){
+  var b=document.createElement('button');b.type='button';b.textContent=name;b.dataset.preset=name;
+  b.addEventListener('click',function(){applyPreset(name);});$('presets').appendChild(b);
+});
+function bind(id,fn){$(id).addEventListener('input',function(){fn(+$(id).value);state.preset=null;syncUI();});
+  $(id).addEventListener('change',function(){fn(+$(id).value);});}
+bind('detune',function(v){state.detune=v;});
+bind('osc2Level',function(v){state.osc2Level=v/100;});
+bind('subLevel',function(v){state.subLevel=v/100;});
+bind('cutoff',function(v){state.cutoff=cutoffToFreq(v/1000);});
+bind('resonance',function(v){state.resonance=v/10;});
+bind('attack',function(v){state.attack=timeFromSlider(v/100);});
+bind('decay',function(v){state.decay=timeFromSlider(v/100);});
+bind('sustain',function(v){state.sustain=v/100;});
+bind('release',function(v){state.release=timeFromSlider(v/100);});
+bind('lfoRate',function(v){state.lfoRate=v/10;});
+bind('lfoDepth',function(v){state.lfoDepth=v/100;});
+bind('arpTempo',function(v){state.arpTempo=v;});
+$('master').addEventListener('input',function(){state.master=+$('master').value/100;
+  if(masterGain)masterGain.gain.value=state.master;syncUI();});
+['wave1','wave2','filterType','lfoTarget','lfoWave','arpPattern'].forEach(function(id){
+  $(id).addEventListener('change',function(){state[id]=$(id).value;state.preset=null;syncUI();});});
+$('arpOctaves').addEventListener('change',function(){state.arpOctaves=+$('arpOctaves').value;});
+$('arpToggle').addEventListener('click',function(){state.arpOn=!state.arpOn;
+  if(!state.arpOn)stopArp();syncUI();});
+$('octDown').addEventListener('click',function(){state.octave=clamp(state.octave-1,1,7);buildKeys();syncUI();});
+$('octUp').addEventListener('click',function(){state.octave=clamp(state.octave+1,1,7);buildKeys();syncUI();});
+$('scopeToggle').addEventListener('click',function(){
+  state.scopeMode=state.scopeMode==='wave'?'spectrum':'wave';syncUI();});
+$('panic').addEventListener('click',allNotesOff);
+buildKeys();syncUI();drawScope();
+
+window.__app={state:state,PRESETS:PRESETS,midiToFreq:midiToFreq,freqToMidi:freqToMidi,noteName:noteName,
+  cutoffToFreq:cutoffToFreq,freqToCutoff:freqToCutoff,timeFromSlider:timeFromSlider,sliderFromTime:sliderFromTime,
+  envelopeParams:envelopeParams,envValueAt:envValueAt,lfoGainFor:lfoGainFor,arpNotes:arpNotes,
+  generateArp:generateArp,arpStepSeconds:arpStepSeconds,applyPreset:applyPreset,noteOn:noteOn,
+  noteOff:noteOff,allNotesOff:allNotesOff,startArp:startArp,stopArp:stopArp,buildKeys:buildKeys,syncUI:syncUI,
+  getVoices:function(){return voices;}};
+})();
+</script>
+</body>
+</html>
